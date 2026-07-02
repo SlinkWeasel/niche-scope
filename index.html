@@ -122,6 +122,53 @@
     background: #d9a441;
     flex-shrink: 0;
   }
+
+  .search-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .search-row input {
+    flex: 1;
+    font-size: 1rem;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: inherit;
+  }
+  .search-row input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .search-row button {
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+  }
+  .search-row button:disabled { opacity: 0.6; cursor: default; }
+
+  .top-listings { margin-top: 16px; }
+  .top-listings a {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--ink);
+    text-decoration: none;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+  .top-listings a:hover { color: var(--accent); }
+
+  .error-box {
+    background: #fdecec;
+    border: 1px solid #f3c6c6;
+    color: #9b3030;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    margin-bottom: 24px;
+  }
 </style>
 </head>
 <body>
@@ -145,19 +192,84 @@
       </div>
     </div>
 
-    <div class="example">
-      <div class="example-label">Example lookup</div>
-      <div class="query">romantasy reading tracker</div>
+    <div class="search-row">
+      <input type="text" id="keyword" placeholder="e.g. romantasy reading tracker" />
+      <button id="searchBtn">Scan</button>
+    </div>
+
+    <div id="errorBox" class="error-box" style="display:none;"></div>
+
+    <div id="resultsBox" class="example" style="display:none;">
+      <div class="example-label">Results</div>
+      <div class="query" id="resultKeyword"></div>
       <div class="result-grid">
-        <div class="result"><div class="num">340</div><div class="lbl">active listings</div></div>
-        <div class="result"><div class="num">$5–12</div><div class="lbl">price range</div></div>
-        <div class="result"><div class="num">2,066+</div><div class="lbl">top listing sales</div></div>
+        <div class="result"><div class="num" id="resTotal">–</div><div class="lbl">active listings</div></div>
+        <div class="result"><div class="num" id="resPrice">–</div><div class="lbl">price range</div></div>
+        <div class="result"><div class="num" id="resFavorites">–</div><div class="lbl">favorites (top 25)</div></div>
       </div>
+      <div class="top-listings" id="topListings"></div>
     </div>
 
     <p class="note">Type a keyword, get a demand/supply snapshot for that niche — built for sellers doing honest research before they list a product, not for scraping competitors.</p>
 
-    <div class="status"><span class="dot"></span> Currently in development</div>
+    <div class="status"><span class="dot"></span> Live on Vercel — awaiting final Etsy API approval</div>
   </div>
+
+  <script>
+    const input = document.getElementById("keyword");
+    const btn = document.getElementById("searchBtn");
+    const errorBox = document.getElementById("errorBox");
+    const resultsBox = document.getElementById("resultsBox");
+
+    async function runScan() {
+      const keyword = input.value.trim();
+      if (!keyword) return;
+
+      btn.disabled = true;
+      btn.textContent = "Scanning…";
+      errorBox.style.display = "none";
+      resultsBox.style.display = "none";
+
+      try {
+        const res = await fetch(`/api/scan?q=${encodeURIComponent(keyword)}`);
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Something went wrong");
+        }
+
+        document.getElementById("resultKeyword").textContent = data.keyword;
+        document.getElementById("resTotal").textContent = data.totalListings ?? "–";
+        document.getElementById("resPrice").textContent =
+          data.priceMin != null && data.priceMax != null
+            ? `$${data.priceMin.toFixed(2)}–${data.priceMax.toFixed(2)}`
+            : "–";
+        document.getElementById("resFavorites").textContent = data.favoritesSum ?? "–";
+
+        const listEl = document.getElementById("topListings");
+        listEl.innerHTML = (data.topListings || [])
+          .map(
+            (l) =>
+              `<a href="${l.url}" target="_blank" rel="noopener">${l.title} — $${
+                l.price != null ? l.price.toFixed(2) : "?"
+              }</a>`
+          )
+          .join("");
+
+        resultsBox.style.display = "block";
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Scan";
+      }
+    }
+
+    btn.addEventListener("click", runScan);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runScan();
+    });
+  </script>
 </body>
 </html>
